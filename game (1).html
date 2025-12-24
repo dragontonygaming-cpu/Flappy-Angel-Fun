@@ -1,0 +1,338 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<title>Flappy Bird + Ghost</title>
+<style>
+body, #viewport, #player, #ghost, .pipe, #score, #btnJump, #menu, #menu * , #skinWrapper, #skinTrack, .skin, #skinControls, .skin-btn, #gameOverOverlay, #gameOverOverlay * {
+  user-select: none;
+  -webkit-user-select: none;
+  -ms-user-select: none;
+  touch-action: none;
+  -webkit-touch-callout: none;
+}
+
+body{margin:0;padding:0;overflow:hidden;background:linear-gradient(#87ceeb,#c0f0ff);font-family:Arial;}
+#viewport{width:100vw;height:100vh;position:relative;overflow:hidden;}
+#ground{position:absolute;bottom:0;width:100%;height:100px;background:#2ecc71;}
+#ceiling{position:absolute;top:0;width:100%;height:50px;background:#2ecc71;}
+#player{position:absolute;left:100px;top:200px;font-size:30px;z-index:10;}
+#ghost{position:absolute;font-size:30px;z-index:5;}
+.pipe{position:absolute;width:60px;background:#228B22;}
+#score{position:absolute;top:20px;left:50%;transform:translateX(-50%);font-size:36px;color:white;text-shadow:2px 2px 4px #000;}
+#btnJump{position:absolute;bottom:20px;left:50%;transform:translateX(-50%);font-size:36px;padding:20px 40px;border:none;border-radius:12px;background:rgba(0,100,255,.6);color:white;cursor:pointer;}
+
+#menu{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;z-index:20;background:rgba(0,0,0,0.4);}
+#menu h1{font-size:64px;color:white;margin-bottom:20px;text-shadow:2px 2px 4px #000;text-align:center;}
+.menu-btn{padding:15px 50px;margin:10px;font-size:28px;border:none;border-radius:12px;background:#00aaff;color:white;cursor:pointer;transition:0.2s;text-align:center;}
+.menu-btn:hover{background:#0090dd;}
+#bestScore{font-size:28px;margin-top:15px;text-align:center;color:red;}
+
+#skinWrapper{width:180px;overflow:hidden;margin-top:20px;}
+#skinTrack{display:flex;transition:0.3s ease;}
+.skin{font-size:40px;width:60px;text-align:center;cursor:pointer;flex-shrink:0;transition:0.2s;}
+.skin.selected{border:3px solid yellow;border-radius:8px;padding:5px;}
+#skinControls{display:flex;justify-content:space-between;width:180px;margin-top:10px;}
+.skin-btn{font-size:28px;padding:5px 10px;background:#00aaff;color:white;border:none;border-radius:8px;cursor:pointer;}
+
+#gameOverOverlay{position:absolute;inset:0;background:rgba(0,0,0,0.7);display:none;flex-direction:column;align-items:center;justify-content:center;color:white;z-index:30;text-align:center;}
+#gameOverOverlay h1{font-size:48px;margin-bottom:10px;}
+#gameOverOverlay p{font-size:24px;margin:5px 0;}
+#gameOverOverlay button{margin-top:15px;padding:12px 30px;font-size:24px;border:none;border-radius:12px;background:#00aaff;color:white;cursor:pointer;}
+#gameOverOverlay #backMenuBtn{background:#ffaa00;}
+</style>
+</head>
+<body>
+<div id="viewport">
+  <div id="ground"></div>
+  <div id="ceiling"></div>
+  <div id="player">🦅</div>
+  <div id="ghost">☠️</div>
+  <div id="score">0</div>
+  <button id="btnJump">⬆️</button>
+
+  <div id="menu">
+    <h1>FLAPPY BIRD FUN</h1>
+    <button id="playBtn" class="menu-btn">PLAY</button>
+    <div id="bestScore">Best Score: 0</div>
+
+    <div id="skinWrapper">
+      <div id="skinTrack">
+        <div class="skin selected">🦅</div>
+        <div class="skin">🐤</div>
+        <div class="skin">🦆</div>
+        <div class="skin">🐥</div>
+        <div class="skin">🐦</div>
+        <div class="skin">🦉</div>
+        <div class="skin">🐧</div>
+        <div class="skin">🦢</div>
+        <div class="skin">🕊️</div>
+        <div class="skin">🦚</div>
+        <div class="skin">🦃</div>
+        <div class="skin">🦜</div>
+        <div class="skin">✈️</div>
+        <div class="skin">🦟</div>
+      </div>
+    </div>
+    <div id="skinControls">
+      <button id="prevSkin" class="skin-btn">⬅️</button>
+      <button id="nextSkin" class="skin-btn">➡️</button>
+    </div>
+  </div>
+
+  <div id="gameOverOverlay">
+    <h1 id="overlayTitle">GAME OVER</h1>
+    <p>Score: <span id="finalScore">0</span></p>
+    <p id="finalBestScore">Best Score: 0</p>
+    <button id="restartBtn">RESTART</button>
+    <button id="backMenuBtn">BACK TO MENU</button>
+  </div>
+
+  <!-- Sound effects -->
+  <audio id="jumpSound" src="jump.mp3" volume="1.0"></audio>
+  <audio id="pointSound" src="point.mp3" volume="1.0"></audio>
+  <audio id="loseSound" src="lose.mp3" volume="1.0"></audio>
+  <audio id="winSound" src="win.mp3" volume="1.0"></audio>
+  <audio id="bgMusic" src="music.mp3" loop volume="1.0"></audio>
+</div>
+
+<script>
+const viewport=document.getElementById("viewport");
+const player=document.getElementById("player");
+const ghost=document.getElementById("ghost");
+const scoreEl=document.getElementById("score");
+const btnJump=document.getElementById("btnJump");
+const menu=document.getElementById("menu");
+const playBtn=document.getElementById("playBtn");
+const bestScoreEl=document.getElementById("bestScore");
+
+const skinTrack=document.getElementById("skinTrack");
+const skins=document.querySelectorAll(".skin");
+const prevSkinBtn=document.getElementById("prevSkin");
+const nextSkinBtn=document.getElementById("nextSkin");
+let currentSkin="🦅";
+let skinIndex=0;
+
+const gameOverOverlay=document.getElementById("gameOverOverlay");
+const overlayTitle=document.getElementById("overlayTitle");
+const finalScore=document.getElementById("finalScore");
+const finalBestScore=document.getElementById("finalBestScore");
+const restartBtn=document.getElementById("restartBtn");
+const backMenuBtn=document.getElementById("backMenuBtn");
+
+// Sounds
+const jumpSound=document.getElementById("jumpSound");
+const pointSound=document.getElementById("pointSound");
+const loseSound=document.getElementById("loseSound");
+const winSound=document.getElementById("winSound");
+const bgMusic=document.getElementById("bgMusic");
+bgMusic.volume=1.0;
+
+// Game variables
+let playerY=200;
+let vy=0;
+const gravity=0.6;
+const jumpPower=-7;
+let score=0;
+let pipes=[];
+let gameRunning=false;
+
+const PIPE_WIDTH=60;
+let PIPE_GAP=250;
+const PIPE_INTERVAL=2500;
+const PIPE_SPEED=2;
+const WIN_SCORE = 150;
+
+// Best score
+let bestScore=parseInt(localStorage.getItem("bestScore")||"0");
+bestScoreEl.textContent="Best Score: "+bestScore;
+bestScoreEl.style.color="red";
+
+// Nhấn giữ nhảy
+let jumping=false;
+btnJump.addEventListener("touchstart",()=>{jumping=true;jumpSound.play();},{passive:false});
+btnJump.addEventListener("touchend",()=>{jumping=false;});
+btnJump.addEventListener("mousedown",()=>{jumping=true;jumpSound.play();});
+btnJump.addEventListener("mouseup",()=>{jumping=false;});
+document.addEventListener("keydown",(e)=>{if(e.key==="ArrowUp"){jumping=true;jumpSound.play();}});
+document.addEventListener("keyup",(e)=>{if(e.key==="ArrowUp") jumping=false;});
+
+// Chọn skin
+skins.forEach((s,index)=>{
+  s.addEventListener("click",()=>{
+    skins.forEach(el=>el.classList.remove("selected"));
+    s.classList.add("selected");
+    currentSkin=s.textContent;
+    player.textContent=currentSkin;
+    skinIndex=index;
+    updateSkinTrack();
+  });
+});
+
+// Carousel controls
+function updateSkinTrack(){
+  const offset=skinIndex*60;
+  skinTrack.style.transform=`translateX(-${offset}px)`;
+}
+prevSkinBtn.addEventListener("click",()=>{
+  skinIndex--;
+  if(skinIndex<0) skinIndex=skins.length-1;
+  skins.forEach(el=>el.classList.remove("selected"));
+  skins[skinIndex].classList.add("selected");
+  currentSkin=skins[skinIndex].textContent;
+  player.textContent=currentSkin;
+  updateSkinTrack();
+});
+nextSkinBtn.addEventListener("click",()=>{
+  skinIndex++;
+  if(skinIndex>skins.length-1) skinIndex=0;
+  skins.forEach(el=>el.classList.remove("selected"));
+  skins[skinIndex].classList.add("selected");
+  currentSkin=skins[skinIndex].textContent;
+  player.textContent=currentSkin;
+  updateSkinTrack();
+});
+
+// Tạo cột
+function createPipe(){
+  if(!gameRunning) return;
+  const viewportHeight=window.innerHeight;
+  const topHeight=Math.random()*(viewportHeight-PIPE_GAP-150)+50;
+  const bottomHeight=viewportHeight-PIPE_GAP-topHeight-100; 
+  const topPipe=document.createElement("div");
+  topPipe.className="pipe"; topPipe.style.height=topHeight+"px"; topPipe.style.top="0px"; topPipe.style.left=window.innerWidth+"px";
+  const bottomPipe=document.createElement("div");
+  bottomPipe.className="pipe"; bottomPipe.style.height=bottomHeight+"px"; bottomPipe.style.bottom="100px"; bottomPipe.style.left=window.innerWidth+"px";
+  viewport.appendChild(topPipe); viewport.appendChild(bottomPipe);
+  pipes.push({top:topPipe,bottom:bottomPipe,x:window.innerWidth,scored:false});
+}
+
+// Collision
+function checkCollision(pipe){
+  const playerRect=player.getBoundingClientRect();
+  const topRect=pipe.top.getBoundingClientRect();
+  const bottomRect=pipe.bottom.getBoundingClientRect();
+  if(playerRect.right>topRect.left && playerRect.left<topRect.right && playerRect.top<topRect.bottom) return true;
+  if(playerRect.right>bottomRect.left && playerRect.left<bottomRect.right && playerRect.bottom>bottomRect.top) return true;
+  if(playerRect.bottom>=window.innerHeight-100) return true;
+  return false;
+}
+
+// Ghost collision helper
+function checkCollisionRect(a,b){
+  const r1=a.getBoundingClientRect();
+  const r2=b.getBoundingClientRect();
+  return !(r1.right < r2.left || r1.left > r2.right || r1.bottom < r2.top || r1.top > r2.bottom);
+}
+
+// Ghost initial position
+let ghostX, ghostY;
+function resetGhost(){
+  ghostX = player.offsetLeft - 300;
+  ghostY = playerY;
+  ghost.style.left = ghostX + "px";
+  ghost.style.top = ghostY + "px";
+}
+function updateGhost(){
+  const targetX = player.offsetLeft - 300;
+  const dx = targetX - ghostX;
+  ghostX += dx * 0.05;
+  const targetY = playerY;
+  const dy = targetY - ghostY;
+  ghostY += dy * 0.1;
+  if (ghostY < 50) ghostY = 50;
+  if (ghostY > window.innerHeight - 100 - 30) ghostY = window.innerHeight - 100 - 30;
+  ghost.style.left = ghostX + "px";
+  ghost.style.top = ghostY + "px";
+}
+
+// Game over / victory
+function gameEnd(victory=false){
+  gameRunning=false;
+  overlayTitle.textContent=victory?"VICTORY":"GAME OVER";
+  finalScore.textContent=score;
+  if(score>bestScore){
+    bestScore=score;
+    localStorage.setItem("bestScore",bestScore);
+  }
+  finalBestScore.textContent="Best Score: "+bestScore;
+  gameOverOverlay.style.display="flex";
+  if(victory) winSound.play(); else loseSound.play();
+}
+
+// Restart
+restartBtn.addEventListener("click",()=>{
+  pipes.forEach(p=>{p.top.remove(); p.bottom.remove();});
+  pipes=[];
+  playerY=200; vy=0; score=0; gameRunning=true;
+  player.textContent=currentSkin;
+  player.style.top=playerY+"px";
+  scoreEl.textContent=score;
+  gameOverOverlay.style.display="none";
+  resetGhost();
+});
+
+// Back to Menu
+backMenuBtn.addEventListener("click",()=>{
+  pipes.forEach(p=>{p.top.remove(); p.bottom.remove();});
+  pipes=[];
+  playerY=200; vy=0; score=0; gameRunning=false;
+  player.textContent=currentSkin;
+  player.style.top=playerY+"px";
+  scoreEl.textContent=score;
+  gameOverOverlay.style.display="none";
+  menu.style.display="flex";
+  bestScore=parseInt(localStorage.getItem("bestScore")||"0");
+  bestScoreEl.textContent="Best Score: "+bestScore;
+  bestScoreEl.style.color="red";
+});
+
+// Play button
+playBtn.addEventListener("click",()=>{
+  menu.style.display="none";
+  gameRunning=true;
+  score=0; scoreEl.textContent=score;
+  player.textContent=currentSkin;
+  resetGhost();
+  bgMusic.play().catch(e=>console.log("Nhạc chưa bật: ", e));
+});
+
+// Game loop
+function loop(){
+  if(!gameRunning){requestAnimationFrame(loop); return;}
+
+  if(jumping) vy=jumpPower;
+  vy+=gravity;
+  playerY+=vy;
+  if(playerY<50) playerY=50, vy=0;
+  if(playerY>window.innerHeight-100-30) playerY=window.innerHeight-100-30, vy=0;
+  player.style.top=playerY+"px";
+
+  updateGhost();
+  if(checkCollisionRect(player, ghost)) gameEnd(false);
+
+  pipes.forEach((p,i)=>{
+    p.x -= PIPE_SPEED;
+    p.top.style.left=p.x+"px";
+    p.bottom.style.left=p.x+"px";
+    if(!p.scored && p.x + PIPE_WIDTH < 100){
+      score++;
+      scoreEl.textContent=score;
+      p.scored=true;
+      pointSound.play();
+      if(score>=WIN_SCORE) gameEnd(true);
+    }
+    if(p.x+PIPE_WIDTH<0){p.top.remove(); p.bottom.remove(); pipes.splice(i,1);}
+    if(checkCollision(p)) gameEnd(false);
+  });
+
+  requestAnimationFrame(loop);
+}
+
+// Tạo cột liên tục
+setInterval(()=>{if(gameRunning) createPipe();}, PIPE_INTERVAL);
+
+loop();
+</script>
+</body>
+</html>
